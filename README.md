@@ -25,8 +25,15 @@ local run = render:layerPhase()    -- for a zoom module, see below
 | `menuBar` | 2 when the menu bar is hidden |
 | `colorMode` | 0x565 or 0x555 |
 | `timeGetTime` | the import slot of timeGetTime |
-| `scale` | a dword: map picture pixels per screen pixel (16.16, 0x10000 = 1); a zoom module writes it |
+| `scale` | a dword: map picture pixels per screen pixel (16.16, 0x10000 = 1) |
+| `zoom` | a dword: screen pixels per map pixel of the game's normal view (16.16; 0.5 in the zoomed-out view at 1:1) |
+| `smooth` | a dword: 1 when the picture is resampled by blending neighbouring pixels, 0 when by taking one |
 | `mapArea()` | width and height of the map on the screen |
+
+A zoom module that draws the picture at another size and resamples it to the screen writes
+`scale`, `zoom` and `smooth`. Without one they stay 1, 1 and 0, also in the game's own
+zoomed-out view. When the picture is shrunk by taking pixels (`smooth` 0), screen column j shows
+one picture column from `j * scale` up to (not including) `(j + 1) * scale`, and the same for rows.
 
 The map picture starts at `[surface] + [camY] * pitch + [camX] * 2` and is `mapArea()` times
 `scale` big.

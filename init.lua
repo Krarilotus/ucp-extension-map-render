@@ -107,9 +107,14 @@ local function resolve()
   if b.camY ~= b.camX + 4 or b.resY ~= b.resX + 4 then fail("the camera or screen size is not where expected") end
   if b.surface ~= b.resX + 0xA0 then fail("the window struct does not line up") end
   if b.pitch ~= 0x1FB0 then fail("the map surface has an unknown row size") end
-  -- map picture pixels per screen pixel (16.16), 1 unless a zoom module draws it at another size
-  b.scale = core.allocate(4, true)
+  -- a zoom module's state, 1 / 1 / 0 without one: map picture pixels per screen pixel (16.16),
+  -- screen pixels per map pixel of the game's normal view (16.16) and whether the picture is
+  -- resampled by blending neighbouring pixels (1) or by taking one (0)
+  local state = core.allocate(12, true)
+  b.scale, b.zoom, b.smooth = state, state + 4, state + 8
   core.writeInteger(b.scale, 0x10000)
+  core.writeInteger(b.zoom, 0x10000)
+  core.writeInteger(b.smooth, 0)
   -- the map area on the screen: the screen without the menu bar
   b.mapArea = function()
     local w, h = s32(b.resX), s32(b.resY)
@@ -124,8 +129,10 @@ end
 ---surface pointer), `pitch` (bytes per surface row), `camX`, `camY` (addresses of the picture's
 ---offset on the surface), `resX`, `resY` (addresses of the screen size), `menuBar` (address, 2 =
 ---no menu bar), `colorMode` (address, 0x565 or 0x555), `timeGetTime` (address of its import),
----`scale` (address of a dword: map picture pixels per screen pixel, 16.16) and `mapArea()`
----(width and height of the map on the screen).
+---`scale` (address of a dword: map picture pixels per screen pixel, 16.16), `zoom` (address of a
+---dword: screen pixels per map pixel of the game's normal view, 16.16), `smooth` (address of a
+---dword: 1 when the picture is resampled by blending) and `mapArea()` (width and height of the
+---map on the screen).
 function M:binding()
   if B then return B end
   if resolveError then error(resolveError, 0) end
