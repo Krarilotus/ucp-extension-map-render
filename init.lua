@@ -7,9 +7,10 @@
 --   * addLayer(routine): a drawing phase on the map picture, after the map and before the
 --     overlays drawn after it, the screen texts and chat, the menus and the HUD. It runs in
 --     renderDisplayElements after its timeGetTime call, which is the first call after renderMap.
---   * layerPhase(): for a zoom module that holds renderDisplayElements back while it enlarges
---     the picture. Calling this routine there runs the layers on the picture before it is
---     enlarged; renderDisplayElements then does not run them again that frame.
+--   * layerPhase(): for a module that holds renderDisplayElements back (Smooth Zoom does, so the
+--     screen texts come after the overlays and its enlargement). Calling this routine there runs
+--     the layers on the picture as the game drew it; renderDisplayElements then does not run them
+--     again that frame.
 --
 -- Without a layer, nothing is patched.
 

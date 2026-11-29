@@ -38,10 +38,10 @@ grid overlays, the screen texts and chat, the menus and the HUD. It may change e
 esp. The phase runs in `renderDisplayElements`, after its `timeGetTime` call (the first call after
 `renderMap`).
 
-A zoom module that holds `renderDisplayElements` back while it enlarges the picture calls the
-routine from `layerPhase()` at that point instead. The layers then run on the picture before it
-is enlarged, and `renderDisplayElements` does not run them again that frame. Smooth Zoom does
-this.
+A module that holds `renderDisplayElements` back calls the routine from `layerPhase()` at that
+point instead. The layers then run on the picture as the game drew it, and
+`renderDisplayElements` does not run them again that frame. Smooth Zoom does this at every zoom,
+so the screen texts and chat come after the overlays and its enlargement.
 
 ## Game sites
 
