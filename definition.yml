@@ -1,0 +1,15 @@
+name: map-render
+display-name: Map Render
+type: module
+version: 0.1.0
+author: Krarilotus
+dependencies:
+  framework: '>=3.0.8'
+  frontend: '>=1.0.2'
+meta:
+  version: 1.0.0
+game:
+- SHC==1.41
+- SHCE==1.41
+tags:
+- graphics
