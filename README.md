@@ -21,6 +21,8 @@ local run = render:layerPhase()    -- for a zoom module, see below
 | `surface` | the map surface pointer |
 | `pitch` | bytes per surface row (0x1FB0) |
 | `camX`, `camY` | the map picture's offset on the surface |
+| `viewX`, `viewY` | the view's scroll position on the map, in pixels of the game's normal view (the world position of the picture's top left corner) |
+| `zoomedOut` | not 0 in the game's zoomed-out view, where one map picture pixel is two pixels of the normal view |
 | `resX`, `resY` | the screen size |
 | `menuBar` | 2 when the menu bar is hidden |
 | `colorMode` | 0x565 or 0x555 |
@@ -59,5 +61,5 @@ naming Map Render, and the modules that use it stay off.
 | Name | Where (Crusader / Extreme) | Use |
 |---|---|---|
 | `picture` | renderMap, the marker pixel under the mouse (0x4E8FA7 / 0x4E9337) | Read: surface pointer (+2), row size from `imul` (+43). |
-| `res` | the camera and screen size reader (0x470610 / 0x470830) | Read: camera x/y, screen width/height; menu bar and colour mode are fields of the same struct. |
+| `res` | the camera and screen size reader (0x470610 / 0x470830) | Read: camera x/y, screen width/height; menu bar and colour mode are fields of the same struct, the view's scroll position and zoomed-out flag fields of the camera's struct. |
 | `rde` | renderDisplayElements (0x4AF700 / 0x4AF870) | Read: the timeGetTime import (+4). Patched with the first layer: the 6-byte `je` at +0x16 becomes a jump to the phase, which runs the layers and takes the same branch. |

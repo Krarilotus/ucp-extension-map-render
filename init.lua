@@ -104,6 +104,9 @@ local function resolve()
   -- +0x54 (0x565 or 0x555), the map surface pointer +0xD8
   b.menuBar = b.resX + 0x98
   b.colorMode = b.resX + 0x1C
+  -- viewport struct: camX is +0x80; the view's scroll position in pixels of the game's normal
+  -- view is +0x78 (x) and +0x7C (y), the zoomed-out flag +0x90
+  b.viewX, b.viewY, b.zoomedOut = b.camX - 8, b.camX - 4, b.camX + 0x10
   if b.camY ~= b.camX + 4 or b.resY ~= b.resX + 4 then fail("the camera or screen size is not where expected") end
   if b.surface ~= b.resX + 0xA0 then fail("the window struct does not line up") end
   if b.pitch ~= 0x1FB0 then fail("the map surface has an unknown row size") end
@@ -127,7 +130,9 @@ end
 ---The map picture's binding, resolved on the first call. Raises an error when the game code was
 ---not found. Fields: `marker` (renderMap's marker pixel code), `surface` (address of the map
 ---surface pointer), `pitch` (bytes per surface row), `camX`, `camY` (addresses of the picture's
----offset on the surface), `resX`, `resY` (addresses of the screen size), `menuBar` (address, 2 =
+---offset on the surface), `viewX`, `viewY` (addresses of the view's scroll position in pixels of
+---the game's normal view), `zoomedOut` (address, not 0 in the game's zoomed-out view, where one
+---picture pixel is two of those), `resX`, `resY` (addresses of the screen size), `menuBar` (address, 2 =
 ---no menu bar), `colorMode` (address, 0x565 or 0x555), `timeGetTime` (address of its import),
 ---`scale` (address of a dword: map picture pixels per screen pixel, 16.16), `zoom` (address of a
 ---dword: screen pixels per map pixel of the game's normal view, 16.16), `smooth` (address of a
