@@ -1,7 +1,7 @@
 name: map-render
 display-name: Map Render
 type: module
-version: 0.1.0
+version: 1.0.0
 author: Krarilotus, Monsterfish
 dependencies:
   framework: '>=3.0.8'
