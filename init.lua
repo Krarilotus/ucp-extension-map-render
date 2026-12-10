@@ -11,6 +11,12 @@
 --     screen texts come after the overlays and its enlargement). Calling this routine there runs
 --     the layers on the picture as the game drew it; renderDisplayElements then does not run them
 --     again that frame.
+--   * addScreenLayer(routine): a drawing phase on the map area of the screen as it will be shown:
+--     after the layers, and after a zoom module resampled the picture to the screen. Without a
+--     zoom module it runs right after the layers.
+--   * screenPhase(): for a zoom module that resamples the picture: calling this routine after the
+--     resampling runs the screen layers; from the first call of screenPhase() on, the layer phase
+--     no longer runs them.
 --
 -- Without a layer, nothing is patched.
 
@@ -28,8 +34,12 @@ local AOB = {
 }
 
 local MAX_LAYERS = 8
--- the phase's data: +0 done this frame, +4 the layer routines (0 ends the list)
+-- the phase's data: +0 done this frame, +4 the layer routines (0 ends the list), then 1 when a
+-- zoom module runs the screen layers, then the screen layer routines (0 ends the list)
 local DONE, LIST = 0x00, 0x04
+local CLAIMED = LIST + 4 * (MAX_LAYERS + 1)
+local SLIST = CLAIMED + 4
+local DATA_SIZE = SLIST + 4 * (MAX_LAYERS + 1)
 
 local RUN = [[
   mov dword [DONE], 1
@@ -45,6 +55,28 @@ mr_loop:
   add esi, 4
   jmp mr_loop
 mr_end:
+  cmp dword [CLAIMED], 0
+  jne mr_done
+  call SRUN
+mr_done:
+  popad
+  ret
+]]
+
+-- Runs the screen layers (keeps every register).
+local SCREEN = [[
+  pushad
+  mov esi, SLIST
+ms_loop:
+  mov eax, [esi]
+  test eax, eax
+  jz ms_end
+  push esi
+  call eax
+  pop esi
+  add esi, 4
+  jmp ms_loop
+ms_end:
   popad
   ret
 ]]
@@ -83,6 +115,8 @@ local resolveError
 local rde
 local P                 -- phase data
 local run               -- address of the layer routine runner
+local srun              -- address of the screen layer routine runner
+local screenCount = 0
 local hooked = false
 local count = 0
 
@@ -112,12 +146,16 @@ local function resolve()
   if b.pitch ~= 0x1FB0 then fail("the map surface has an unknown row size") end
   -- a zoom module's state, 1 / 1 / 0 without one: map picture pixels per screen pixel (16.16),
   -- screen pixels per map pixel of the game's normal view (16.16) and whether the picture is
-  -- resampled by blending neighbouring pixels (1) or by taking one (0)
-  local state = core.allocate(12, true)
+  -- resampled by blending neighbouring pixels (1) or by taking one (0), then the point a zoom
+  -- keeps in place (screen pixels from the map area's top-left; -1 = its middle)
+  local state = core.allocate(20, true)
   b.scale, b.zoom, b.smooth = state, state + 4, state + 8
+  b.anchorX, b.anchorY = state + 12, state + 16
   core.writeInteger(b.scale, 0x10000)
   core.writeInteger(b.zoom, 0x10000)
   core.writeInteger(b.smooth, 0)
+  core.writeInteger(b.anchorX, -1)
+  core.writeInteger(b.anchorY, -1)
   -- the map area on the screen: the screen without the menu bar
   b.mapArea = function()
     local w, h = s32(b.resX), s32(b.resY)
@@ -136,8 +174,9 @@ end
 ---no menu bar), `colorMode` (address, 0x565 or 0x555), `timeGetTime` (address of its import),
 ---`scale` (address of a dword: map picture pixels per screen pixel, 16.16), `zoom` (address of a
 ---dword: screen pixels per map pixel of the game's normal view, 16.16), `smooth` (address of a
----dword: 1 when the picture is resampled by blending) and `mapArea()` (width and height of the
----map on the screen).
+---dword: 1 when the picture is resampled by blending), `anchorX`, `anchorY` (addresses of
+---dwords: the screen point a zoom keeps in place, in pixels from the map area's top-left; -1 =
+---the map area's middle) and `mapArea()` (width and height of the map on the screen).
 function M:binding()
   if B then return B end
   if resolveError then error(resolveError, 0) end
@@ -154,8 +193,9 @@ end
 local function phase()
   if run then return end
   M:binding()
-  P = core.allocate(4 + 4 * (MAX_LAYERS + 1), true)
-  run = core.allocateAssembly(RUN, { DONE = P + DONE, LIST = P + LIST })
+  P = core.allocate(DATA_SIZE, true)
+  srun = core.allocateAssembly(SCREEN, { SLIST = P + SLIST })
+  run = core.allocateAssembly(RUN, { DONE = P + DONE, LIST = P + LIST, CLAIMED = P + CLAIMED, SRUN = srun })
 end
 
 ---Address of the routine that runs the layers now and marks them done for this frame.
@@ -164,11 +204,17 @@ function M:layerPhase()
   return run
 end
 
----Adds a layer: `routine` is entered with `call`, may change every register but esp, and
----returns with `ret`. The first layer puts the phase into renderDisplayElements.
-function M:addLayer(routine)
-  if type(routine) ~= "number" then error("Map Render: addLayer needs a code address", 0) end
-  if count >= MAX_LAYERS then error("Map Render: at most " .. MAX_LAYERS .. " layers", 0) end
+---Address of the routine that runs the screen layers now. A zoom module calls it each frame after
+---it resampled the picture to the screen; from the first call of screenPhase() on, the layer
+---phase no longer runs the screen layers.
+function M:screenPhase()
+  phase()
+  core.writeInteger(P + CLAIMED, 1)
+  return srun
+end
+
+-- The first layer of either kind puts the phase into renderDisplayElements.
+local function installPhase()
   phase()
   if not hooked then
     local site = rde + 0x16
@@ -182,8 +228,28 @@ function M:addLayer(routine)
     core.writeCode(site, { core.jmpTo(hook), 0x90 })
     hooked = true
   end
+end
+
+---Adds a layer: `routine` is entered with `call`, may change every register but esp, and
+---returns with `ret`.
+function M:addLayer(routine)
+  if type(routine) ~= "number" then error("Map Render: addLayer needs a code address", 0) end
+  if count >= MAX_LAYERS then error("Map Render: at most " .. MAX_LAYERS .. " layers", 0) end
+  installPhase()
   core.writeInteger(P + LIST + 4 * count, routine)
   count = count + 1
+end
+
+---Adds a screen layer: `routine` draws on the map area of the screen (from `[surface] + [camY] *
+---pitch + [camX] * 2`, `mapArea()` big, one pixel per screen pixel) after the layers and after a
+---zoom module's resampling. It is entered with `call`, may change every register but esp, and
+---returns with `ret`.
+function M:addScreenLayer(routine)
+  if type(routine) ~= "number" then error("Map Render: addScreenLayer needs a code address", 0) end
+  if screenCount >= MAX_LAYERS then error("Map Render: at most " .. MAX_LAYERS .. " screen layers", 0) end
+  installPhase()
+  core.writeInteger(P + SLIST + 4 * screenCount, routine)
+  screenCount = screenCount + 1
 end
 
 function M:enable(config) end
