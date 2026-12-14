@@ -10,7 +10,9 @@ does nothing by itself; without a layer it patches nothing.
 local render = modules["map-render"]
 local view = render:binding()      -- raises an error when the game code was not found
 render:addLayer(routine)           -- a code address, entered with `call`
+render:addScreenLayer(routine)     -- the same, on the screen after a zoom module's resampling
 local run = render:layerPhase()    -- for a zoom module, see below
+local screen = render:screenPhase() -- for a zoom module, see below
 ```
 
 `binding()` returns addresses (and one function):
@@ -30,10 +32,12 @@ local run = render:layerPhase()    -- for a zoom module, see below
 | `scale` | a dword: map picture pixels per screen pixel (16.16, 0x10000 = 1) |
 | `zoom` | a dword: screen pixels per map pixel of the game's normal view (16.16; 0.5 in the zoomed-out view at 1:1) |
 | `smooth` | a dword: 1 when the picture is resampled by blending neighbouring pixels, 0 when by taking one |
+| `anchorX`, `anchorY` | dwords: the screen point a zoom keeps in place, in pixels from the map area's top-left (-1 = the map area's middle) |
 | `mapArea()` | width and height of the map on the screen |
 
 A zoom module that draws the picture at another size and resamples it to the screen writes
-`scale`, `zoom` and `smooth`. Without one they stay 1, 1 and 0, also in the game's own
+`scale`, `zoom` and `smooth`, and when it starts a zoom, `anchorX` and `anchorY`. Without one they
+stay 1, 1, 0 and -1, also in the game's own
 zoomed-out view. When the picture is shrunk by taking pixels (`smooth` 0), screen column j shows
 one picture column from `j * scale` up to (not including) `(j + 1) * scale`, and the same for rows.
 
@@ -51,6 +55,15 @@ A module that holds `renderDisplayElements` back calls the routine from `layerPh
 point instead. The layers then run on the picture as the game drew it, and
 `renderDisplayElements` does not run them again that frame. Smooth Zoom does this at every zoom,
 so the screen texts and chat come after the overlays and its enlargement.
+
+A screen layer routine draws on the map area of the screen as it will be shown: from
+`[surface] + [camY] * pitch + [camX] * 2`, `mapArea()` big, one pixel per screen pixel, where
+one pixel is 1 / `zoom` map pixels of the game's normal view. Its cost does not grow with a zoom
+module's picture size. Screen layers run after the layers, with the same register rules.
+
+A zoom module that resamples the picture calls the routine from `screenPhase()` each frame after
+the resampling (also when it draws at 1:1). From the first call of `screenPhase()` on, the layer
+phase no longer runs the screen layers; without such a module they run right after the layers.
 
 ## Game sites
 
