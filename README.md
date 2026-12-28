@@ -11,6 +11,7 @@ local render = modules["map-render"]
 local view = render:binding()      -- raises an error when the game code was not found
 render:addLayer(routine)           -- a code address, entered with `call`
 render:addScreenLayer(routine)     -- the same, on the screen after a zoom module's resampling
+render:removeScreenLayer(routine)  -- takes that screen layer out again (between frames)
 local run = render:layerPhase()    -- for a zoom module, see below
 local screen = render:screenPhase() -- for a zoom module, see below
 ```
