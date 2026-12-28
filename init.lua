@@ -14,6 +14,7 @@
 --   * addScreenLayer(routine): a drawing phase on the map area of the screen as it will be shown:
 --     after the layers, and after a zoom module resampled the picture to the screen. Without a
 --     zoom module it runs right after the layers.
+--   * removeScreenLayer(routine): takes a screen layer out again.
 --   * screenPhase(): for a zoom module that resamples the picture: calling this routine after the
 --     resampling runs the screen layers; from the first call of screenPhase() on, the layer phase
 --     no longer runs them.
@@ -250,6 +251,21 @@ function M:addScreenLayer(routine)
   installPhase()
   core.writeInteger(P + SLIST + 4 * screenCount, routine)
   screenCount = screenCount + 1
+end
+
+---Takes out a screen layer added with addScreenLayer; true when it was there. Call it between frames.
+function M:removeScreenLayer(routine)
+  for k = 0, screenCount - 1 do
+    if core.readInteger(P + SLIST + 4 * k) & 0xFFFFFFFF == routine & 0xFFFFFFFF then
+      -- the later ones move up, the list's closing zero with them
+      for j = k, screenCount - 1 do
+        core.writeInteger(P + SLIST + 4 * j, core.readInteger(P + SLIST + 4 * (j + 1)))
+      end
+      screenCount = screenCount - 1
+      return true
+    end
+  end
+  return false
 end
 
 function M:enable(config) end
